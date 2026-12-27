@@ -1,11 +1,3 @@
-"""
-TikTok / X / Facebook 无水印下载 + AI 摘要 Telegram Bot
-合并版本：
-- 基线：可运行的版本一（经营看板 / 渠道归因 / 好友裂变 / Stars 支付 / 内联模式 / WebApp API）
-- 新增：版本二的“按需生成 AI 摘要”按钮逻辑（Redis 缓存文案 2h、点击回调扣额度、防连点、失败退款）
-- 修正：lifespan 与 FastAPI 实例缩进层级（app 必须在模块级，uvicorn "main:app" 才能加载）
-"""
-
 import os
 import hmac
 import hashlib
@@ -55,7 +47,7 @@ load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9000111869:AAFse1R81oL5edA-4TWN9eRjsCBAiLug5VM")
 BOT_USERNAME = os.getenv("BOT_USERNAME", "ClipAIBot")
-WEBAPP_URL = os.getenv("WEBAPP_URL", "https://ufhft-47-84-122-196.run.pinggy-free.link")
+WEBAPP_URL = os.getenv("WEBAPP_URL", "https://app.cfc-birth02.kdns.fr")
 PROXY_URL = os.getenv("PROXY_URL") or None
 
 
@@ -74,6 +66,7 @@ dp.include_router(router)
 PLANS = {
     "pack_20": {"title": "20 次解析算力包", "credits": 20, "stars": 15},
     "vip_100": {"title": "100 次超值算力包", "credits": 100, "stars": 50},
+    "vip_monthly": {"title": "200 次月度算力包", "credits": 200, "stars": 50},
 }
 
 
@@ -188,9 +181,9 @@ async def cmd_start(message: Message, command: CommandObject):
                         pass
 
     credits = await redis_client.hget(user_key, "credits") or 0
-    invite_link = quote(f"https://t.me{BOT_USERNAME}?start=ref_{user_id}")
+    invite_link = quote(f"https://t.me/{BOT_USERNAME}?start=ref_{user_id}")
     share_text = quote("免费提取 TikTok / X / Facebook 无水印视频并生成 AI 摘要！")
-    share_url = f"https://t.me{invite_link}&text={share_text}"
+    share_url = f"https://t.me/share/url?url={invite_link}&text={share_text}"
 
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📺 打开算力中心（看广告领次数 / 充值）", web_app=WebAppInfo(url=WEBAPP_URL))],
@@ -201,6 +194,41 @@ async def cmd_start(message: Message, command: CommandObject):
         f"👋 欢迎使用 **TikTok / X / Facebook 无水印下载 + AI 摘要助手**！\n\n"
         f"直接发送视频链接给我，自动提取无水印原片并提炼核心要点。\n"
         f"⚡ 当前剩余额度：**{credits} 次**",
+        reply_markup=kb,
+        parse_mode="Markdown",
+    )
+
+
+# ==========================================
+# 3b. 快捷指令：/credits 余额卡片、/invite 专属邀请卡片（配合 BotFather 菜单）
+# ==========================================
+@router.message(Command("credits"))
+async def cmd_credits(message: Message, command: CommandObject):
+    user_id = message.from_user.id
+    user_key = f"user:{user_id}"
+    credits = int(await redis_client.hget(user_key, "credits") or 0)
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⚡ 打开算力中心", web_app=WebAppInfo(url=WEBAPP_URL))]
+    ])
+    await message.answer(
+        f"💎 你的当前剩余额度：**{credits} 次**\n\n"
+        f"点击下方按钮观看激励广告免费领次数，或充值算力包：",
+        reply_markup=kb,
+        parse_mode="Markdown",
+    )
+
+
+@router.message(Command("invite"))
+async def cmd_invite(message: Message, command: CommandObject):
+    user_id = message.from_user.id
+    invite_link = quote(f"https://t.me/{BOT_USERNAME}?start=ref_{user_id}")
+    share_text = quote("推荐一个超好用的社媒无水印下载 + AI 摘要机器人！")
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🎁 一键转发给好友（双方各得 +3 次）", url=f"https://t.me/share/url?url={invite_link}&text={share_text}")]
+    ])
+    await message.answer(
+        "🎉 你的**专属邀请通道**：点击下方按钮一键转发给好友，\n"
+        "好友加入后双方各得 **+3 次** 免费解析额度！",
         reply_markup=kb,
         parse_mode="Markdown",
     )
@@ -313,29 +341,49 @@ async def on_generate_summary_callback(callback: CallbackQuery):
         pass
 
     # 4) 扣减 1 次额度并调用 AI
-    await redis_client.hincrby(user_key, "credits", -1)
+    new_credits = await redis_client.hincrby(user_key, "credits", -1)
     try:
         summary = await generate_smart_summary(
             raw_text=raw_text,
             user_lang_code=lang_code,
             url_hash="",
         )
-        invite_link = quote(f"https://t.me{BOT_USERNAME}?start=ref_{user_id}")
+        invite_link = quote(f"https://t.me/{BOT_USERNAME}?start=ref_{user_id}")
         share_text = quote("推荐一个超好用的社媒无水印下载 + AI 摘要机器人！")
         footer_kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="📤 转发给好友（双方各得 +3 次）", url=f"https://t.me{invite_link}&text={share_text}")]
+            [InlineKeyboardButton(text="📤 转发给好友（双方各得 +3 次）", url=f"https://t.me/share/url?url={invite_link}&text={share_text}")]
         ])
         await callback.message.reply(
-            f"📝 AI 核心摘要\n\n{summary}\n\n🤖 由 @{BOT_USERNAME} 自动提炼",
+            f"📝 AI 核心摘要\n\n{summary}\n\n🤖 由 @{BOT_USERNAME} 自动提炼\n\n💎 当前剩余额度：{new_credits} 次",
             reply_markup=footer_kb,
             parse_mode="Markdown",
         )
-        # 成功后删除缓存释放内存
-        await redis_client.delete(f"summary_cache:{cache_id}")
+        # 刷新上方原视频消息的说明文字与按钮（保留缓存至 2h TTL，按钮可再次点击换语言/重试）
+        try:
+            new_kb = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="✨ 生成 AI 多语言摘要（消耗 1 次）", callback_data=f"gen_sum:{cache_id}")],
+                [InlineKeyboardButton(text="⚡ 打开算力中心", web_app=WebAppInfo(url=WEBAPP_URL))]
+            ])
+            await callback.message.edit_caption(
+                caption=f"✅ 无水印视频已提取（当前剩余额度：{new_credits} 次）",
+                reply_markup=new_kb,
+            )
+        except Exception:
+            pass
     except Exception:
         # 大模型调用失败，退还 1 次额度
         await redis_client.hincrby(user_key, "credits", 1)
         await callback.message.reply("⚠️ AI 摘要服务暂时繁忙，已退还您的 1 次额度。")
+
+        # 恢复按钮，用户可直接重新点击重试
+        try:
+            kb = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="✨ 生成 AI 多语言摘要（消耗 1 额度）", callback_data=f"gen_sum:{cache_id}")],
+                [InlineKeyboardButton(text="⚡ 领免费额度 / 分享好友", web_app=WebAppInfo(url=WEBAPP_URL))]
+            ])
+            await callback.message.edit_reply_markup(reply_markup=kb)
+        except Exception:
+            pass
 
 
 # ==========================================
@@ -386,7 +434,7 @@ async def handle_inline_query(inline_query: InlineQuery):
             url_hash=parsed.get("url_hash", ""),
         )
         await redis_client.hincrby(f"user:{user_id}", "credits", -1)
-        viral_kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⚡ 我也要免费去水印 & AI 摘要", url=f"t.me{BOT_USERNAME}?start=ref_{user_id}")]])
+        viral_kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⚡ 我也要免费去水印 & AI 摘要", url=f"https://t.me/{BOT_USERNAME}?start=ref_{user_id}")]])
         video_result = InlineQueryResultVideo(
             id=result_id,
             video_url=video_url,

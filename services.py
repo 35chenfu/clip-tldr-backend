@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://127.0.0.1:6379")
-RAPIDAPI_KEY = os.getenv("RAPIDAPI_KEY", "86415c571emsha3442c2bbc4af08p1460c8jsn91f48163327e")
+RAPIDAPI_KEY = os.getenv("RAPIDAPI_KEY", "")
 
 # 主备解析节点配置
 RAPIDAPI_PRIMARY_HOST = os.getenv("RAPIDAPI_PRIMARY_HOST", "https://rapidapi.com")
@@ -22,7 +22,7 @@ RAPIDAPI_BACKUP_HOST = os.getenv("RAPIDAPI_BACKUP_HOST", "https://rapidapi.com")
 RAPIDAPI_BACKUP_PATH = os.getenv("RAPIDAPI_BACKUP_PATH", "/v1/social/autolink")
 RAPIDAPI_BACKUP_METHOD = os.getenv("RAPIDAPI_BACKUP_METHOD", "POST").upper()
 
-DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "sk-941f1cfd23b94360a3fdf25c48737e48")
+DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 PROXY_URL = os.getenv("PROXY_URL") or None
 
 CACHE_TTL_SECONDS = 86400  # 24 小时缓存
@@ -235,7 +235,7 @@ async def generate_smart_summary(raw_text: str, user_lang_code: str = "en", url_
     client = get_http_client()
 
     resp = await client.post(
-        "https://api.deepseek.com",
+        "https://api.deepseek.com/chat/completions",
         headers={"Authorization": f"Bearer {DEEPSEEK_API_KEY}"},
         json={
             "model": "deepseek-flash",
@@ -245,6 +245,7 @@ async def generate_smart_summary(raw_text: str, user_lang_code: str = "en", url_
             ],
             "temperature": 0.2,
             "max_tokens": 450,
+            "thinking": {"type": "disabled"},
         },
     )
     resp.raise_for_status()

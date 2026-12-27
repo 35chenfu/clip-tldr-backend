@@ -45,7 +45,7 @@ record_channel_conversion,
 load_dotenv()
 
 
-BOT_TOKEN = os.getenv("BOT_TOKEN", "9000111869:AAFse1R81oL5edA-4TWN9eRjsCBAiLug5VM")
+BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 BOT_USERNAME = os.getenv("BOT_USERNAME", "ClipAIBot")
 WEBAPP_URL = os.getenv("WEBAPP_URL", "https://app.cfc-birth02.kdns.fr")
 PROXY_URL = os.getenv("PROXY_URL") or None
@@ -53,7 +53,7 @@ PROXY_URL = os.getenv("PROXY_URL") or None
 
 ADMIN_IDS = {
     int(uid.strip())
-    for uid in os.getenv("ADMIN_IDS", "8673220769").split(",")
+    for uid in os.getenv("ADMIN_IDS", "").split(",")
     if uid.strip().isdigit()
 }
 
